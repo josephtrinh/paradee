@@ -160,6 +160,86 @@ local checkpoint directory with `--model-path` or a reference WAV with
 When present, `.tts-models/hgneng-inference/` provides the cached inference
 tensors from the published training checkpoint.
 
+### Generate Cantonese with CosyVoice 3
+
+`cosyvoice_tts.py` uses Fun-CosyVoice3-0.5B-2512 with the upstream Cantonese
+instruction and demo reference. Set up a separate Python 3.10 environment
+using the [CosyVoice installation guide](https://github.com/QwenAudio/CosyVoice#install).
+Use the PyTorch and ONNX Runtime builds for your hardware. The upstream Linux
+requirements default to NVIDIA packages.
+
+```bash
+mkdir -p .tts-models
+git clone https://github.com/QwenAudio/CosyVoice.git .tts-models/CosyVoice
+git -C .tts-models/CosyVoice checkout --detach 06becc8476ae40d1cb9afe8143e7311e650a301c
+git -C .tts-models/CosyVoice submodule update --init --recursive
+# In the CosyVoice environment
+python -m pip install lameenc huggingface_hub
+hf download FunAudioLLM/Fun-CosyVoice3-0.5B-2512 --local-dir .tts-models/Fun-CosyVoice3-0.5B-2512 \
+  --include 'CosyVoice-BlankEN/*' cosyvoice3.yaml llm.pt flow.pt hift.pt campplus.onnx speech_tokenizer_v3.onnx
+python cosyvoice_tts.py --file article-canto.txt -o audio/article-canto-cosyvoice.mp3
+```
+
+Use `--voice custom --prompt-wav reference.wav` for a different reference, or
+`--model-path` to point to an existing CosyVoice 3 checkpoint directory.
+
+### Generate Cantonese with the Hong Kong Qwen3-TTS adapter
+
+`hk_cantonese_qwen3_tts.py` uses the adapter's `hk_voice_343` speaker and splits
+long text into chunks of up to 45 characters. Use a separate Python 3.11
+environment with the PyTorch build for your CPU or GPU. The adapter's published
+merge script creates the local checkpoint for inference.
+[Adapter setup](https://huggingface.co/jmtl/hk-cantonese-cc0-qwen3-tts#quickstart)
+
+```bash
+mkdir -p .tts-models
+python3.11 -m venv .tts-models/qwen3-tts-venv
+source .tts-models/qwen3-tts-venv/bin/activate
+python -m pip install qwen-tts lameenc scipy safetensors huggingface_hub
+hf download Qwen/Qwen3-TTS-12Hz-1.7B-Base --local-dir .tts-models/Qwen3-TTS-12Hz-1.7B-Base
+hf download jmtl/hk-cantonese-cc0-qwen3-tts --local-dir .tts-models/hk-cantonese-adapter
+python .tts-models/hk-cantonese-adapter/scripts/apply_adapter.py \
+  --base .tts-models/Qwen3-TTS-12Hz-1.7B-Base \
+  --adapter .tts-models/hk-cantonese-adapter --out .tts-models/hk-cantonese
+python hk_cantonese_qwen3_tts.py --file article-canto.txt -o audio/article-canto-qwen3-tts.mp3
+```
+
+Use `--model-path` for an existing merged checkpoint or `--device cpu` to
+select CPU inference.
+
+### Generate Cantonese with Ekho
+
+`ekho_tts.py` uses Ekho's Cantonese voice on the CPU. It looks for the binary at
+`.tts-models/ekho/bin/ekho` and on `PATH`. Use `--ekho-bin` to select a different
+build and `EKHO_DATA_PATH` to point Ekho at its voice data if needed.
+
+To build from source on Ubuntu, use `build-essential`, `autoconf`, `automake`,
+`libtool`, `pkg-config`, `libcurl4-openssl-dev`, `libespeak-ng-dev`,
+`libmpg123-dev`, `libsndfile1-dev`, `libsonic-dev`, and `libutfcpp-dev`.
+The revision below bundles the Cantonese voice files.
+[Ekho source and build instructions](https://github.com/hgneng/ekho)
+
+```bash
+mkdir -p .tts-models
+git init .tts-models/ekho-src
+git -C .tts-models/ekho-src fetch --depth 1 https://github.com/hgneng/ekho.git 6fb4ab363b714e3b2c9d6b29a788e22596a0824b
+git -C .tts-models/ekho-src checkout --detach FETCH_HEAD
+ekho_prefix="$PWD/.tts-models/ekho"
+(
+  cd .tts-models/ekho-src
+  autoreconf -fi
+  CPPFLAGS=-I/usr/include/utf8cpp ./configure --prefix="$ekho_prefix" --without-pulseaudio
+  make -j4 ekho
+  install -Dm755 ekho "$ekho_prefix/bin/ekho"
+  mkdir -p "$ekho_prefix/share"
+  cp -R ekho-data "$ekho_prefix/share/"
+)
+python -m pip install numpy scipy lameenc
+python ekho_tts.py --file article-canto.txt -o audio/article-canto-ekho.mp3
+```
+
+The three commands save 24 kHz mono MP3s at 128 kbps by default.
+
 ## What changed in 1.2
 
 The model is the same size and shape as 1.1. Each half now has a small table with one learned
