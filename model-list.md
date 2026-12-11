@@ -10,3 +10,11 @@ https://huggingface.co/jmtl/hk-cantonese-cc0-qwen3-tts
 https://github.com/hgneng/ekho
 
 https://huggingface.co/datasets/MagicHub/magicdata-dialect-cantonese-tts-lite
+
+
+
+https://github.com/QwenAudio/CosyVoice
+
+https://huggingface.co/jmtl/hk-cantonese-cc0-qwen3-tts
+
+SUCH -> https://github.com/hgneng/ekho
