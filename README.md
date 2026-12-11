@@ -66,6 +66,100 @@ misaki's English dictionary data. The British voices use misaki's British dictio
 does. `Paradee(version="1.1")` and `Paradee(version="1.0")` load the earlier releases, which have
 `af_heart` only.
 
+### Compare Tiny Voca English and M5-TTS
+
+From this checkout, create a Python 3.11 virtual environment and install the MP3 extra.
+Include `m5-tts` to install the dependencies for M5-TTS CPU inference.
+
+```bash
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e '.[mp3,m5-tts]'
+```
+
+For M5-TTS, fetch the upstream inference code and its official English demo reference once.
+
+```bash
+mkdir -p .tts-models
+git init .tts-models/M5-TTS
+git -C .tts-models/M5-TTS fetch --depth 1 https://github.com/ASLP-lab/M5-TTS.git 7b82cece14214243c444ae857260b60f41c169b7
+git -C .tts-models/M5-TTS checkout --detach FETCH_HEAD
+curl -fL https://aslp-lab.github.io/M5-TTS-Demo-Page/en/m5tts__lang_en__en_to_en__003/reference.wav -o .tts-models/m5-demo-en.wav
+```
+
+```bash
+python tiny_voca_english.py --file article.txt -o audio/article-tiny-voca-english.mp3
+python m5_tts.py --file article.txt -o audio/article-m5-tts.mp3
+```
+
+Both scripts accept positional text, `--text`, `--file`, or piped stdin, along with
+`--voice`, `--output`, and `--quality`. They produce 24 kHz mono MP3s at 128 kbps by default.
+Tiny Voca defaults to `a000` and lists all eight voice IDs in `--help`.
+M5-TTS defaults to `demo-en`. To use your own reference, pass
+`--voice custom --prompt-wav reference.wav --prompt-text "Exact transcript of the recording."`
+
+Both scripts cache their model assets in `.tts-models/`. The first run downloads the
+Tiny Voca English ONNX and phonemizer assets from revision `fdc1245` or the full
+M5-TTS ONNX bundle from revision `6a00949` (about 1.86 GB). Set `HF_HUB_OFFLINE=1`
+to reuse the cached weights without a network request.
+
+### Generate Cantonese with Ming-3.0-TTS
+
+`ming3_tts.py` uses Ming-3.0-TTS 0.5B in Cantonese dialect mode. Its default voice
+uses the reference recording bundled by Ming. Set up a separate Python
+environment with [Ming's PyTorch and inference dependencies](https://github.com/inclusionAI/Ming-3.0-tts/blob/main/README.md#quick-start-).
+
+```bash
+mkdir -p .tts-models
+git clone https://github.com/inclusionAI/Ming-3.0-tts.git .tts-models/Ming-3.0-tts
+git -C .tts-models/Ming-3.0-tts checkout --detach c88c023ea6ccc08fd1e7a1d289cb6246c21deff1
+python3.11 -m venv .tts-models/ming-venv
+source .tts-models/ming-venv/bin/activate
+python -m pip install -r .tts-models/Ming-3.0-tts/requirements.txt lameenc pynini==2.1.7
+python ming3_tts.py --file article-canto.txt -o audio/article-canto-ming3-tts.mp3
+```
+
+The first run downloads the pinned 0.5B checkpoint to `.tts-models/huggingface/`.
+Set `HF_HUB_OFFLINE=1` to reuse cached weights. If you already have a local 0.5B
+checkpoint, pass its directory with `--model-path`. By default the script uses
+an available CUDA or ROCm device. It saves a 24 kHz mono MP3 at 128 kbps.
+To use your own Cantonese reference recording, pass `--voice custom --prompt-wav reference.wav`.
+
+### Generate Cantonese with canto-tts or hgneng/TTS
+
+`typangaa_tts.py` uses the default voice from the CPU ONNX release. It uses
+canto-tts's duration filter when generating each chunk of an article.
+[canto-tts setup](https://github.com/typangaa/canto-tts)
+
+```bash
+mkdir -p .tts-models
+python3.11 -m venv .tts-models/canto-venv
+.tts-models/canto-venv/bin/python -m pip install 'canto-tts==0.1.4' lameenc scipy
+.tts-models/canto-venv/bin/python typangaa_tts.py --file article-canto.txt -o audio/article-canto-typangaa-tts.mp3
+```
+
+`hgneng_tts.py` uses the hgneng/TTS fork and its Cantonese XTTS checkpoint with
+the published female reference recording. Use a separate Python 3.11 environment
+with PyTorch and torchaudio builds appropriate for your CPU or GPU.
+[hgneng model and setup](https://huggingface.co/hgneng/coqui-cantonese-model)
+
+```bash
+mkdir -p .tts-models
+git clone https://github.com/hgneng/TTS.git .tts-models/hgneng-TTS
+git -C .tts-models/hgneng-TTS checkout --detach f882fa942e8a31c3ff633bc2dec6267576766ceb
+python3.11 -m venv .tts-models/hgneng-venv
+source .tts-models/hgneng-venv/bin/activate
+python -m pip install -r .tts-models/hgneng-TTS/requirements.txt 'transformers==4.46.3' 'pycantonese==3.4.0' pandas num2words pysbd lameenc
+python hgneng_tts.py --file article-canto.txt -o audio/article-canto-hgneng-tts.mp3
+```
+
+Both commands write a 24 kHz mono MP3 at 128 kbps by default. Set
+`HF_HUB_OFFLINE=1` to use cached weights. The hgneng command also accepts a
+local checkpoint directory with `--model-path` or a reference WAV with
+`--voice custom --prompt-wav reference.wav`.
+When present, `.tts-models/hgneng-inference/` provides the cached inference
+tensors from the published training checkpoint.
+
 ## What changed in 1.2
 
 The model is the same size and shape as 1.1. Each half now has a small table with one learned

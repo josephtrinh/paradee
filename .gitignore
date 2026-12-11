@@ -1,6 +1,7 @@
 __pycache__/
 *.egg-info/
 .venv/
+.tts-models/
 training/.venv/
 training/data/teacher/
 training/checkpoints/
